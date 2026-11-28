@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#191919" />
+  <title>11/28 · 民調分析</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@100;200;300&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand">
+      <span class="small-circle" aria-hidden="true"></span>
+      <span class="wordmark">11/28</span>
+      <span class="brand-sub">民調分析</span>
+    </div>
+
+    <nav class="mode-nav" aria-label="檢視模式">
+      <button class="mode-btn is-active" data-view="weighted">加權民調</button>
+      <button class="mode-btn" data-view="prediction">我的預測</button>
+      <button class="mode-btn" data-view="table">全臺總覽</button>
+    </nav>
+
+    <div class="header-actions">
+      <button class="text-action" id="openWeightsBtn">權重設定</button>
+      <button class="text-action" id="openSourceBtn">資料來源</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <!-- 地圖與單一縣市分析主舞台 -->
+    <section class="workspace" id="mapWorkspace">
+      <div class="map-pane">
+        <div class="map-meta">
+          <div class="tally-row" id="mapTally"></div>
+          <p class="map-caption" id="mapCaption"></p>
+        </div>
+
+        <div class="map-wrap">
+          <svg id="taiwanSvg" class="taiwan-svg" viewBox="0 0 520 680" role="img" aria-label="臺灣各縣市民調與預測地圖"></svg>
+          <div class="map-tooltip" id="mapTooltip" aria-hidden="true"></div>
+        </div>
+
+        <div class="map-legend">
+          <span><i class="swatch" style="background: var(--green)"></i>民進黨</span>
+          <span><i class="swatch" style="background: var(--blue)"></i>國民黨</span>
+          <span><i class="swatch" style="background: var(--white-party)"></i>無黨／民眾</span>
+          <span><i class="swatch swatch-empty"></i>無公開民調</span>
+        </div>
+      </div>
+
+      <aside class="detail-pane" id="detailPane" aria-live="polite">
+        <!-- 由 app.js 動態渲染 -->
+      </aside>
+    </section>
+
+    <!-- 全臺總覽精簡表 -->
+    <section class="overview-pane is-hidden" id="tableWorkspace">
+      <div class="overview-head">
+        <div>
+          <p class="eyebrow">全臺縣市對照</p>
+          <h1 class="overview-title">加權支持度、投票率預估與私人預測</h1>
+        </div>
+        <div class="overview-summary" id="overviewSummary"></div>
+      </div>
+
+      <div class="table-scroll">
+        <table class="minimal-table" id="overviewTable">
+          <thead>
+            <tr>
+              <th>縣市</th>
+              <th>加權領先</th>
+              <th>支持度推估</th>
+              <th>差距</th>
+              <th>2026 投票率預估</th>
+              <th>我的預測</th>
+              <th>對照</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>私人分析工具 · 僅彙整封關前公開民調與中選會歷史數據</span>
+    <span>點選地圖縣市可切換詳情 · 可於權重設定即時重算</span>
+  </footer>
+
+  <!-- 權重與投票率參數設定 Dialog -->
+  <dialog id="weightsDialog" class="minimal-dialog">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow">MODEL PARAMETERS</p>
+        <h2>加權與投票率模型設定</h2>
+      </div>
+      <button class="dialog-close" data-close aria-label="關閉">×</button>
+    </div>
+
+    <div class="dialog-body">
+      <p class="dialog-note">
+        單筆民調權重 <code>w = 時間衰減 × 樣本數校正 × 調查方式 × 委託校正</code>。調整下方參數將即時重算所有縣市支持度與投票率預估。
+      </p>
+
+      <div class="control-group">
+        <label class="control-row">
+          <span>時間衰減半衰期</span>
+          <strong id="valHalfLife">21 天</strong>
+        </label>
+        <input type="range" id="ctrlHalfLife" min="7" max="90" step="1" value="21" />
+        <p class="control-hint">天數越短，越偏向封關前最新民調。</p>
+      </div>
+
+      <div class="control-group">
+        <label class="control-row">
+          <span>市話＋手機雙底冊權重</span>
+          <strong id="valDualFrame">1.15×</strong>
+        </label>
+        <input type="range" id="ctrlDualFrame" min="0.5" max="1.8" step="0.05" value="1.15" />
+      </div>
+
+      <div class="control-group">
+        <label class="control-row">
+          <span>純市話隨機抽樣權重</span>
+          <strong id="valLandline">1.00×</strong>
+        </label>
+        <input type="range" id="ctrlLandline" min="0.5" max="1.8" step="0.05" value="1.00" />
+      </div>
+
+      <div class="control-group">
+        <label class="control-row">
+          <span>封閉式網路問卷權重</span>
+          <strong id="valOnline">0.85×</strong>
+        </label>
+        <input type="range" id="ctrlOnline" min="0.3" max="1.5" step="0.05" value="0.85" />
+      </div>
+
+      <div class="control-group">
+        <label class="control-row">
+          <span>陣營／黨團委託調查係數</span>
+          <strong id="valPartisan">0.75×</strong>
+        </label>
+        <input type="range" id="ctrlPartisan" min="0.2" max="1.0" step="0.05" value="0.75" />
+        <p class="control-hint">對藍綠任一方委託之民調套用相同權重折減。</p>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="control-group">
+        <label class="control-row">
+          <span>投票率激戰拉抬強度</span>
+          <strong id="valComp">1.00×</strong>
+        </label>
+        <input type="range" id="ctrlComp" min="0" max="2" step="0.1" value="1.0" />
+      </div>
+
+      <div class="control-group">
+        <label class="control-row">
+          <span>整體投票率基準微調</span>
+          <strong id="valOffset">+0.8%</strong>
+        </label>
+        <input type="range" id="ctrlOffset" min="-5" max="5" step="0.2" value="0.8" />
+        <p class="control-hint">反映 2026 高齡選民比例上升或天候等大環境變數。</p>
+      </div>
+    </div>
+
+    <div class="dialog-foot">
+      <button class="btn-ghost" id="resetWeightsBtn">重設預設值</button>
+      <button class="btn-accent" data-close>完成</button>
+    </div>
+  </dialog>
+
+  <!-- 新增自訂民調 Dialog -->
+  <dialog id="addPollDialog" class="minimal-dialog">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow">PRIVATE DATA</p>
+        <h2 id="addPollTitle">新增民調數據</h2>
+      </div>
+      <button class="dialog-close" data-close aria-label="關閉">×</button>
+    </div>
+
+    <form id="addPollForm" class="dialog-body">
+      <input type="hidden" id="pollCountyCode" />
+
+      <div class="field-row">
+        <label for="pollAgency">民調機構或備註</label>
+        <input type="text" id="pollAgency" placeholder="例如：私人追蹤 / 機構名稱" required />
+      </div>
+
+      <div class="field-grid">
+        <div class="field-row">
+          <label for="pollDate">發布日期</label>
+          <input type="date" id="pollDate" value="2026-11-17" required />
+        </div>
+        <div class="field-row">
+          <label for="pollSample">有效樣本數</label>
+          <input type="number" id="pollSample" value="1068" min="100" max="50000" required />
+        </div>
+      </div>
+
+      <div class="field-grid">
+        <div class="field-row">
+          <label for="pollMethodType">調查方式</label>
+          <select id="pollMethodType">
+            <option value="dualFrame">市話＋手機雙底冊</option>
+            <option value="landline">純市話隨機抽樣</option>
+            <option value="online">網路問卷</option>
+          </select>
+        </div>
+        <div class="field-row checkbox-wrap">
+          <label class="checkbox-label">
+            <input type="checkbox" id="pollPartisan" />
+            <span>陣營／黨團委託</span>
+          </label>
+        </div>
+      </div>
+
+      <div id="pollCandidateInputs" class="candidate-inputs"></div>
+
+      <div class="field-row">
+        <label for="pollUndecided">未表態（%）</label>
+        <input type="number" id="pollUndecided" step="0.1" min="0" max="100" value="15.0" />
+      </div>
+
+      <div class="dialog-foot">
+        <button type="button" class="btn-ghost" data-close>取消</button>
+        <button type="submit" class="btn-accent">加入並重算</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 資料來源與方法說明 Dialog -->
+  <dialog id="sourceDialog" class="minimal-dialog">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow">METHODOLOGY &amp; SOURCES</p>
+        <h2>資料來源與加權說明</h2>
+      </div>
+      <button class="dialog-close" data-close aria-label="關閉">×</button>
+    </div>
+
+    <div class="dialog-body source-copy">
+      <h3>一、民調加權公式</h3>
+      <p>
+        針對單一縣市每筆有效民調 <em>i</em>，依下列四項因子相乘計算權重，並對各候選人支持度求加權平均：
+      </p>
+      <ul>
+        <li><strong>時間衰減</strong>：以 2026/11/28 為基準日採指數衰減（預設半衰期 21 天），越接近封關的調查權重越高。</li>
+        <li><strong>樣本精度</strong>：依 <code>√(N / 1068)</code> 校正（限制於 0.7×–1.4×），反映抽樣誤差縮小效果。</li>
+        <li><strong>調查母體</strong>：市話＋手機雙底冊（預設 1.15×）、純市話（1.00×）、網路問卷（0.85×）。</li>
+        <li><strong>委託校正</strong>：具政黨或陣營委託背景之調查（無論藍綠）統一套用折減係數（預設 0.75×）。</li>
+      </ul>
+      <p>
+        介面提供「原始加權」與「排除未表態」兩種呈現：前者保留未表態比率，後者將未表態依既有比例重分配以供得票率區間參考。
+      </p>
+
+      <h3>二、投票率預估模型</h3>
+      <p>
+        歷史基準取自中央選舉委員會 2018 與 2022 縣市長選舉正式投票率（<code>0.45 × 2018 + 0.55 × 2022</code>；嘉義市因 2022 延選屬特殊值，基準改採 2018 常態值），再加上選區民調差距對應之激戰催票係數（差距小於 5% 拉抬幅度最高）與 2026 高齡選民結構微調。
+      </p>
+
+      <h3>三、公開資料來源</h3>
+      <ul>
+        <li>歷史投票率：中央選舉委員會（表 1-4，2018／2022 直轄市、縣市長選舉）。</li>
+        <li>選前公開民調：TVBS 民調中心、ETtoday 民調雲、信民兩岸研究協會／畢肯、鋒燦傳媒、世新大學民調中心、思傳媒／畢肯、年代民調中心、聯合報系民調中心、新台灣國策智庫、中國時報民調、山水民調、台灣研究學會／趨勢民調、台灣民主法律學會、台灣公共政策研究學會、風傳媒民調、大地民意研究、PollTrack 公開基準。</li>
+        <li>未收錄公開對比民調之縣市（苗栗、南投、嘉義縣、屏東、金門、連江）一律維持空白、不補造數字；使用者可自行於各縣市頁新增私人數據（僅存於本機瀏覽器 <code>localStorage</code>）。</li>
+      </ul>
+    </div>
+
+    <div class="dialog-foot">
+      <button class="btn-accent" data-close>了解</button>
+    </div>
+  </dialog>
+
+  <script src="data/taiwan-map.js"></script>
+  <script src="data/polls.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
